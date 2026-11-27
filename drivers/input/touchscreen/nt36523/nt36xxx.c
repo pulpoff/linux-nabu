@@ -392,12 +392,11 @@ Description:
 return:
 	Executive outcomes. 0---succeed. -1---failed.
 *******************************************************/
-int32_t nvt_check_fw_reset_state(RST_COMPLETE_STATE check_reset_state)
+static int32_t nvt_check_fw_reset_state_tries(RST_COMPLETE_STATE check_reset_state, int32_t retry_max)
 {
 	uint8_t buf[8] = { 0 };
 	int32_t ret = 0;
 	int32_t retry = 0;
-	int32_t retry_max = (check_reset_state == RESET_STATE_INIT) ? 10 : 50;
 
 	//---set xdata index to EVENT BUF ADDR---
 	nvt_set_page(ts->mmap->EVENT_BUF_ADDR | EVENT_MAP_RESET_COMPLETE);
@@ -426,6 +425,12 @@ int32_t nvt_check_fw_reset_state(RST_COMPLETE_STATE check_reset_state)
 	}
 
 	return ret;
+}
+
+int32_t nvt_check_fw_reset_state(RST_COMPLETE_STATE check_reset_state)
+{
+	return nvt_check_fw_reset_state_tries(check_reset_state,
+					      (check_reset_state == RESET_STATE_INIT) ? 10 : 50);
 }
 
 /*******************************************************
@@ -1498,8 +1503,12 @@ static int32_t nvt_ts_resume(struct device *dev)
 	 * nvt_check_fw_reset_state() brings the IC out of deep sleep;
 	 * downloading while it is still asleep fails. Once awake,
 	 * re-downloading the firmware ensures touch interrupts work reliably.
+	 *
+	 * The reads are what wakes it. After a panel power-off the IC does not report its reset state until the
+	 * firmware is in again (0xFE: 4 of 6 resumes on 2026-11-27), so the full 50 tries only held the touch back
+	 * 0.5 s before a download that then worked. 10 tries, as at init.
 	 */
-	ret = nvt_check_fw_reset_state(RESET_STATE_REK);
+	ret = nvt_check_fw_reset_state_tries(RESET_STATE_REK, 10);
 	if (ret)
 		NVT_ERR("reset-state check failed (%d)\n", ret);
 
