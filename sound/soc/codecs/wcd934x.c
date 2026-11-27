@@ -546,6 +546,7 @@ struct wcd934x_codec {
 	int comp_enabled[COMPANDER_MAX];
 	int sysclk_users;
 	struct mutex sysclk_mutex;
+	atomic_t mbhc_mclk_users;	/* MCLK holds of the MBHC's MICB_ENABLE requests, its own count */
 	/* mbhc module */
 	struct wcd_mbhc *mbhc;
 	struct wcd_mbhc_config mbhc_cfg;
@@ -2473,12 +2474,19 @@ static int wcd934x_mbhc_request_micbias(struct snd_soc_component *component,
 	struct wcd934x_codec *wcd = dev_get_drvdata(component->dev);
 	int ret;
 
-	if (req == MICB_ENABLE)
-		__wcd934x_cdc_mclk_enable(wcd, true);
+	/*
+	 * The MBHC asks for MICB_DISABLE more often than MICB_ENABLE: once at the end of the plug-type correction
+	 * and again for a headphone, or at the removal. Each disable dropped the MCLK, so the external clock went
+	 * below zero: "ln_bb_clk2 already disabled" and "already unprepared" WARNs in clk_core_disable/unprepare
+	 * (Xiaomi Pad 5, a USB-C replug, 2026-11-27). Keep the MBHC's MCLK holds in a count of their own, and drop
+	 * only one that an enable took.
+	 */
+	if (req == MICB_ENABLE && !__wcd934x_cdc_mclk_enable(wcd, true))
+		atomic_inc(&wcd->mbhc_mclk_users);
 
 	ret = wcd934x_micbias_control(component, micb_num, req, false);
 
-	if (req == MICB_DISABLE)
+	if (req == MICB_DISABLE && atomic_dec_if_positive(&wcd->mbhc_mclk_users) >= 0)
 		__wcd934x_cdc_mclk_enable(wcd, false);
 
 	return ret;
