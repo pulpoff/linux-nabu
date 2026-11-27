@@ -1231,9 +1231,18 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 	ts->gesture_command_delayed = -1;
 	init_completion(&ts->dev_pm_suspend_completion);
 
+	/*
+	 * The touch controller is part of the panel's driver IC: its firmware only loads while the panel is powered.
+	 * A probe that runs after the display driver has taken the panel over and before its first power-on reads
+	 * 0xFF on every transfer and fails here (2 of 4 boots of a Xiaomi Pad 5, 2026-11-27). Touch then stayed dead
+	 * until the screen went off and on, because the first unblank found the touch "already resumed". Now that
+	 * unblank downloads the firmware again (nvt_ts_resume).
+	 */
 	ret = nvt_update_firmware(ts->fw_name);
-	if (ret)
-		NVT_ERR("download firmware failed\n");
+	if (ret) {
+		NVT_ERR("download firmware failed, again at the first unblank\n");
+		ts->fw_pending = true;
+	}
 
 	ts->event_wq =
 		alloc_workqueue("nvt-event-queue",
@@ -1455,9 +1464,26 @@ return:
 static int32_t nvt_ts_resume(struct device *dev)
 {
 	int32_t ret = 0;
+	bool irq_on;
 
 	if (bTouchIsAwake) {
-		NVT_LOG("Touch is already resume\n");
+		if (!ts->fw_pending) {
+			NVT_LOG("Touch is already resume\n");
+			return 0;
+		}
+		/* awake, but the last download failed (in probe: the panel was off): the panel is on now */
+		NVT_LOG("firmware pending: downloading\n");
+		/* as in probe and after a suspend: no event reads, and no ESD reflash, while the firmware goes in */
+		irq_on = ts->irq_enabled;
+		nvt_irq_enable(false);
+		ret = nvt_update_firmware(ts->fw_name);
+		if (ret)
+			NVT_ERR("download firmware failed (%d), again at the next unblank\n", ret);
+		else
+			disable_pen_input_device(false);	/* probe's pen setting went to an IC without firmware */
+		ts->fw_pending = ret != 0;
+		if (irq_on)
+			nvt_irq_enable(true);
 		return 0;
 	}
 
@@ -1482,6 +1508,7 @@ static int32_t nvt_ts_resume(struct device *dev)
 		NVT_ERR("download firmware failed (%d)\n", ret);
 		nvt_check_fw_reset_state(RESET_STATE_REK);
 	}
+	ts->fw_pending = ret != 0;
 
 	if (!ts->db_wakeup && !ts->irq_enabled)
 		nvt_irq_enable(true);
