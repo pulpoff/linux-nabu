@@ -1450,8 +1450,21 @@ static void qcom_slim_ngd_down(struct qcom_slim_ngd_ctrl *ctrl)
 static void qcom_slim_ngd_up_worker(struct work_struct *work)
 {
 	struct qcom_slim_ngd_ctrl *ctrl;
+	bool up;
 
 	ctrl = container_of(work, struct qcom_slim_ngd_ctrl, ngd_up_work);
+
+	/*
+	 * The remoteproc's power-up and the audio protection domain's "up" both queue this work, and qmi_up
+	 * completes once per QMI server. The second run found the controller up already and logged "QMI wait
+	 * timeout after 10s" at every boot (Xiaomi Pad 5, 2026-11-27). A controller that is not down has nothing
+	 * to wait for; a restart takes it down first (qcom_slim_ngd_ssr_pdr_notify).
+	 */
+	mutex_lock(&ctrl->ssr_lock);
+	up = ctrl->state != QCOM_SLIM_NGD_CTRL_DOWN;
+	mutex_unlock(&ctrl->ssr_lock);
+	if (up)
+		return;
 
 	/*
 	 * Wait up to 10 seconds for the SLIM QMI service: it and the audio protection
