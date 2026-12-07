@@ -6,7 +6,7 @@ This branch is Kumar-Jy's nabu kernel with a few VibeOS commits on top.
 Base
 ----
   https://github.com/Kumar-Jy/linux, branch nabu/7.3.y,
-  commit 97375316e2600223cbed12edc43e8d375fd22ab7 (their release v7.3.6-0).
+  commit edf367b3e9fe263edf3082b0a39dc9d210ea6f23 (their 7.3.8-0, Linux 7.3.8).
 
 Their commits are kept exactly as they are. All the Xiaomi Pad 5 work in
 this tree (display at 120 Hz, NT36523 touch and pen, CS35L41 speakers,
@@ -18,9 +18,21 @@ What VibeOS adds
 ----------------
   arch/arm64/configs/vibeos-nabu.config
       Merged over their nabu_defconfig (then olddefconfig). Kernel
-      release 7.3.6-nabu, no DWARF, the GENI SPI bus built in so touch
-      works from the initramfs, the PM8XXX RTC built in, and the same
-      general and USB peripheral options as the other VibeOS devices.
+      release 7.3.8-nabu, no DWARF, the GENI SPI bus built in so touch
+      works from the initramfs, the PM8XXX RTC built in, utilization
+      clamping, and the same general and USB peripheral options as the
+      other VibeOS devices.
+
+  Fixes for the Xiaomi Pad 5: NT36523 touch that stayed dead when probe
+  could not load its firmware, and a faster touch wake on resume; the
+  WCD934x MBHC's MCLK holds counted, so a headset replug no longer
+  disables ln_bb_clk2 below zero; no 10 s QMI wait at boot in the SLIMbus
+  NGD controller.
+
+  Mainline fixes picked from Linux 7.4-rc (with their authors, "cherry
+  picked from" in each): WCD934x MCLK kept on so codec init writes land,
+  the A6xx GMU shutdown idle check, ath10k bundled mgmt tx status, and
+  hci_qca after a failed port reopen.
 
 Build
 -----
