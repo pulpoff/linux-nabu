@@ -68,10 +68,17 @@ Not done
 
 * **Sleep: the screen goes off, the tablet does not suspend.** The power key turns the screen off and on.
   System suspend is off: VibeOS sets `AllowSuspend=no` for the Xiaomi Pad 5, so with the screen off the
-  tablet stays awake. Its journal has no suspend, and the kernel's suspend statistics read zero (checked in
-  December 2026). A manual s2idle test in November suspended and woke on a timer, with Wi-Fi, Bluetooth,
-  USB and the sensors back. Waking from suspend with the power key, the cover or the charger, and the
-  battery drain with the screen off, are not checked yet.
+  tablet stays awake.
+  Two manual s2idle tests with Linux 7.3.8 (December 2026) suspended and woke, one by the power key and one
+  on a timer, with the display, touch, Wi-Fi, Bluetooth and audio back. What keeps suspend off:
+  - The SLPI (the sensor DSP) crashes at every resume and is restarted. iio-sensor-proxy loses the
+    accelerometer then, so rotation stops until iio-sensor-proxy is restarted.
+  - The power key press that wakes the tablet is also taken as a screen-off press, so the screen goes dark
+    again about 4 s later.
+  - The ADSP's glink interrupt fires about 200 times a second, also while suspended, so the SoC reaches no
+    deep sleep state (the aosd, cxsd and ddr counts in qcom_stats stay at 0).
+
+  The battery drain with the screen off, and waking by the cover or the charger, are not checked yet.
 * Not checked: the pen (none at hand), typing on the keyboard cover (it is detected), USB host mode, the
   headset jack, USB-C headphones, audio over Bluetooth.
 * No vibration motor driver.
