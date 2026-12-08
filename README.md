@@ -30,20 +30,21 @@ The kernel each VibeOS release ships for the Xiaomi Pad 5 is tagged here:
 What works
 ==========
 
-Checked on a Xiaomi Pad 5 (Wi-Fi model) running VibeOS, November 2026:
+Checked on a Xiaomi Pad 5 (Wi-Fi model) running VibeOS with this kernel, November 2026; the brightness, the
+compass and Bluetooth pairing in December 2026:
 
 | Part | State |
 | --- | --- |
-| Display | 1600x2560 at 120 Hz over dual DSI; rotation from the accelerometer |
-| Touchscreen | NT36523, ready from the initramfs |
+| Display | 1600x2560 at 120 Hz over dual DSI; rotation from the accelerometer; brightness (KTZ8866 backlight) |
+| Touchscreen | NT36523, ready from the initramfs (see the known issues) |
 | GPU | Adreno 640 with Mesa: OpenGL (Freedreno) and Vulkan (Turnip); GNOME Shell runs on it |
 | Wi-Fi | WCN3998 (`ath10k_snoc`), 2.4 and 5 GHz |
-| Bluetooth | the WCN3998's Bluetooth: the adapter powers up with its firmware and scans; pairing and audio not checked yet |
+| Bluetooth | the WCN3998's Bluetooth: powers up with its firmware, scans and pairs (a headset is paired); audio not checked yet |
 | Speakers | the four CS35L41 amps (VibeOS adds a speaker protection filter in PipeWire) |
 | Microphones | through the WCD9340 codec on SLIMbus, every capture (see the revert below) |
 | Cameras | OV13B10 rear and OV8856 front, through camss and libcamera (software ISP): photos and 1080p video; colours not tuned yet |
 | Video | Iris hardware decode of H.264 |
-| Sensors | accelerometer and ambient light sensor through the SLPI's sensor core (hexagonrpcd and libssc in userspace) |
+| Sensors | accelerometer, ambient light sensor and magnetometer (the compass points right) through the SLPI's sensor core (hexagonrpcd and libssc in userspace) |
 | Battery | charge level and rate |
 | USB | device mode (gadget network) |
 
@@ -56,18 +57,23 @@ Known issues
   hardware.
 * **Cameras: no tuning yet.** libcamera has no sensor helpers or tuning files for the OV13B10 and OV8856,
   so its software ISP runs uncalibrated: the colours are off.
+* **Touch can stay dead after a boot** until the screen goes off and on once (2 of 4 boots in November): the
+  touch firmware download fails when the probe runs before the panel's first power-on. Fixed on `nabu-7.3.8`.
 * **Charging is slow, about 8 W.** USB PD charging runs at 9 V through the PM8150B alone: the 33 W charge
-  pump (LN8000, `charger@51` in the device tree) does not answer, so there is no fast charging.
+  pump (LN8000, `charger@51` in the device tree) does not answer (its driver finds no LN8000 at 0x51), so
+  there is no fast charging.
 
 Not done
 ========
 
-* **Sleep: not yet.** A manual s2idle test suspends and wakes on a timer, and Wi-Fi, Bluetooth, USB and the
-  sensors come back, but VibeOS does not suspend the tablet yet. Waking with the power key, the cover or the
-  charger, and the battery drain asleep, are not checked yet.
-* **Backlight:** the KTZ8866 driver is up; changing the brightness not checked yet.
-* **Magnetometer:** reads a steady heading; whether it points right not checked yet.
-* Not checked: the pen, typing on the keyboard cover (it is detected), USB host mode, USB-C headphones.
+* **Sleep: the screen goes off, the tablet does not suspend.** The power key turns the screen off and on.
+  System suspend is off: VibeOS sets `AllowSuspend=no` for the Xiaomi Pad 5, so with the screen off the
+  tablet stays awake. Its journal has no suspend, and the kernel's suspend statistics read zero (checked in
+  December 2026). A manual s2idle test in November suspended and woke on a timer, with Wi-Fi, Bluetooth,
+  USB and the sensors back. Waking from suspend with the power key, the cover or the charger, and the
+  battery drain with the screen off, are not checked yet.
+* Not checked: the pen (none at hand), typing on the keyboard cover (it is detected), USB host mode, the
+  headset jack, USB-C headphones, audio over Bluetooth.
 * No vibration motor driver.
 
 Changes for VibeOS
