@@ -1,4 +1,4 @@
-Linux 7.3.6 for the Xiaomi Pad 5 (nabu)
+Linux 7.3.8 for the Xiaomi Pad 5 (nabu)
 =======================================
 
 Mainline Linux for the Xiaomi Pad 5 (codename nabu, Snapdragon 860 / SM8150). It runs the tablet on
