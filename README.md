@@ -31,24 +31,25 @@ The kernel each VibeOS release ships for the Xiaomi Pad 5 is tagged here:
 What works
 ==========
 
-Checked on a Xiaomi Pad 5 (Wi-Fi model) running VibeOS, November 2026, with Linux 7.3.6. Linux 7.3.8 was
-checked on the same tablet in December 2026: booting, touch from the first unblank and after the screen goes
-off and on, video playback, Wi-Fi, Bluetooth and charging.
+Checked on a Xiaomi Pad 5 (Wi-Fi model) running VibeOS. The last column says when: with this branch's
+kernel (7.3.8) in December 2026, by the tablet's owner in December 2026, or with Linux 7.3.6 in November
+2026 and not again since.
 
-| Part | State |
-| --- | --- |
-| Display | 1600x2560 at 120 Hz over dual DSI; rotation from the accelerometer |
-| Touchscreen | NT36523, ready from the initramfs |
-| GPU | Adreno 640 with Mesa: OpenGL (Freedreno) and Vulkan (Turnip); GNOME Shell runs on it |
-| Wi-Fi | WCN3998 (`ath10k_snoc`), 2.4 and 5 GHz |
-| Bluetooth | the WCN3998's Bluetooth: the adapter powers up with its firmware and scans; pairing and audio not checked yet |
-| Speakers | the four CS35L41 amps (VibeOS adds a speaker protection filter in PipeWire) |
-| Microphones | through the WCD9340 codec on SLIMbus, every capture |
-| Cameras | OV13B10 rear and OV8856 front, through camss and libcamera (software ISP): photos and 1080p video; colours not tuned yet |
-| Video | Iris hardware decode of H.264 |
-| Sensors | accelerometer and ambient light sensor through the SLPI's sensor core (hexagonrpcd and libssc in userspace) |
-| Battery | charge level and rate |
-| USB | device mode (gadget network) |
+| Part | State | Checked |
+| --- | --- | --- |
+| Display | 1600x2560 at 120 Hz over dual DSI; rotation from the accelerometer | 7.3.8 (120 Hz), 7.3.6 (rotation) |
+| Brightness | the KTZ8866 backlight follows the brightness setting | owner, December 2026 |
+| Touchscreen | NT36523: up at the first unblank also when the probe could not load its firmware, and back after every screen-off | 7.3.8 |
+| GPU | Adreno 640 with Mesa: OpenGL (Freedreno) and Vulkan (Turnip); GNOME Shell and the video player run on it | 7.3.8 |
+| Wi-Fi | WCN3998 (`ath10k_snoc`), 2.4 and 5 GHz | 7.3.8 (5 GHz), 7.3.6 (2.4 GHz) |
+| Bluetooth | the WCN3998's Bluetooth: powers up with its firmware, scans and pairs (a headset is paired); audio not checked yet | 7.3.8 (powered up), December 2026 (paired) |
+| Speakers | the four CS35L41 amps (VibeOS adds a speaker protection filter in PipeWire) | 7.3.6 |
+| Microphones | through the WCD9340 codec on SLIMbus, every capture | 7.3.6 |
+| Cameras | OV13B10 rear and OV8856 front, through camss and libcamera (software ISP): photos and 1080p video; colours not tuned yet | 7.3.6; with 7.3.8 both sensors are found |
+| Video | Iris hardware decode of H.264, also after the screen went off and on | 7.3.8 |
+| Sensors | accelerometer, ambient light sensor and magnetometer through the SLPI's sensor core (hexagonrpcd and libssc in userspace); the compass points right | owner, December 2026 (compass); 7.3.8 (all three present) |
+| Battery | charge level and rate; charging over USB | 7.3.8 |
+| USB | device mode (gadget network) | 7.3.8 |
 
 Known issues
 ============
@@ -60,17 +61,21 @@ Known issues
 * **Cameras: no tuning yet.** libcamera has no sensor helpers or tuning files for the OV13B10 and OV8856,
   so its software ISP runs uncalibrated: the colours are off.
 * **Charging is slow, about 8 W.** USB PD charging runs at 9 V through the PM8150B alone: the 33 W charge
-  pump (LN8000, `charger@51` in the device tree) does not answer, so there is no fast charging.
+  pump (LN8000, `charger@51` in the device tree) does not answer (its driver finds no LN8000 at 0x51), so
+  there is no fast charging.
 
 Not done
 ========
 
-* **Sleep: not yet.** A manual s2idle test suspends and wakes on a timer, and Wi-Fi, Bluetooth, USB and the
-  sensors come back, but VibeOS does not suspend the tablet yet. Waking with the power key, the cover or the
-  charger, and the battery drain asleep, are not checked yet.
-* **Backlight:** the KTZ8866 driver is up; changing the brightness not checked yet.
-* **Magnetometer:** reads a steady heading; whether it points right not checked yet.
-* Not checked: the pen, typing on the keyboard cover (it is detected), USB host mode, USB-C headphones.
+* **Sleep: the screen goes off, the tablet does not suspend.** The power key turns the screen off and on, and
+  touch, the display and video come back (checked with 7.3.8). System suspend is off: VibeOS sets
+  `AllowSuspend=no` for the Xiaomi Pad 5, so with the screen off the tablet stays awake. Its journal has no
+  suspend, and the kernel's suspend statistics read zero (checked in December 2026). A manual s2idle test in
+  November suspended and woke on a timer, with Wi-Fi, Bluetooth, USB and the sensors back. Waking from suspend
+  with the power key, the cover or the charger, and the battery drain with the screen off, are not checked
+  yet.
+* Not checked: the pen (none at hand), typing on the keyboard cover (it is detected), USB host mode, the
+  headset jack, USB-C headphones, audio over Bluetooth.
 * No vibration motor driver.
 
 Changes for VibeOS
