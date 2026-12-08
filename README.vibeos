@@ -5,14 +5,26 @@ This branch is Kumar-Jy's nabu kernel with a few VibeOS commits on top.
 
 Base
 ----
-  https://github.com/Kumar-Jy/linux, branch nabu/7.3.y,
-  commit edf367b3e9fe263edf3082b0a39dc9d210ea6f23 (their 7.3.8-0, Linux 7.3.8).
+  https://github.com/Kumar-Jy/linux, branch nabu/7.3.y, as of 2026-12-07:
+  commit edf367b3e9fe263edf3082b0a39dc9d210ea6f23 (Linux 7.3.8), imported
+  as one snapshot commit of their tree, unchanged. Their history is in
+  their repository.
 
-Their commits are kept exactly as they are. All the Xiaomi Pad 5 work in
-this tree (display at 120 Hz, NT36523 touch and pen, CS35L41 speakers,
-Iris video, the SMB5 charger and IDTP9418 pen charger, SLPI sensors,
-suspend, keyboard and hall sensor) is Kumar-Jy's, building on the
-postmarketOS sm8150 kernel and on mainline Linux. Thank you.
+All the Xiaomi Pad 5 work in this tree (display at 120 Hz, NT36523 touch
+and pen, CS35L41 speakers, Iris video, the SMB5 charger and IDTP9418 pen
+charger, SLPI sensors, suspend, keyboard and hall sensor) is Kumar-Jy's,
+building on the postmarketOS sm8150 kernel and on mainline Linux. Thank
+you.
+
+Branches and VibeOS releases
+----------------------------
+  nabu-7.3.8  Linux 7.3.8, kernel release 7.3.8-nabu: this branch. The
+              kernel of VibeOS 0.1.8's image for the Xiaomi Pad 5 (tag
+              vibeos-0.1.8).
+  main        Linux 7.3.6, kernel release 7.3.6-nabu, on Kumar-Jy's
+              v7.3.6-0: the kernel of VibeOS 0.1.5 (tag vibeos-0.1.5),
+              which a tablet installed then keeps through package
+              updates (no package rewrites boot_b).
 
 What VibeOS adds
 ----------------
@@ -28,6 +40,10 @@ What VibeOS adds
   WCD934x MBHC's MCLK holds counted, so a headset replug no longer
   disables ln_bb_clk2 below zero; no 10 s QMI wait at boot in the SLIMbus
   NGD controller.
+
+  The camss fixes and the WCD934x capture revert that main carries as
+  VibeOS commits are in Kumar-Jy's nabu/7.3.y now, so they are part of
+  the base here.
 
   Mainline fixes picked from Linux 7.4-rc (with their authors, "cherry
   picked from" in each): WCD934x MCLK kept on so codec init writes land,
