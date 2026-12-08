@@ -10,15 +10,22 @@ is in their repository), plus the VibeOS commits listed below. All of the Xiaomi
 tree is Kumar-Jy's work, built on the SM8150 work of [sm8150-mainline](https://github.com/sm8150-mainline/linux),
 postmarketOS and mainline Linux.
 
-Use the `main` branch.
+Branches
+========
+
+* `main`, this one: Linux 7.3.6, kernel release `7.3.6-nabu`. The kernel of VibeOS 0.1.5. A tablet installed
+  then keeps it through package updates: no package rewrites `boot_b`.
+* `nabu-7.3.8`: Linux 7.3.8, kernel release `7.3.8-nabu`, on Kumar-Jy's `nabu/7.3.y` of 2026-12-07. The
+  kernel of VibeOS 0.1.8's image for the Xiaomi Pad 5. It has its own README.md.
 
 Releases
 ========
 
 The kernel each VibeOS release ships for the Xiaomi Pad 5 is tagged here:
 
-- `vibeos-0.1.5`: VibeOS 0.1.5. The kernel, modules and boot image of this tree at that point, and its
-  `qcom-camss` module with the two camss fixes the tag carries.
+- `vibeos-0.1.5` (on `main`): VibeOS 0.1.5. The kernel, modules and boot image of this tree at that point,
+  and its `qcom-camss` module with the two camss fixes the tag carries.
+- `vibeos-0.1.8` (on `nabu-7.3.8`): VibeOS 0.1.8's image for the Xiaomi Pad 5, with Linux 7.3.8.
 
 What works
 ==========
