@@ -456,6 +456,15 @@ static int smb_set_usbin_suspend(void *priv, bool suspend)
 	return ret;
 }
 
+static int smb_set_charge_inhibit(void *priv, bool inhibit)
+{
+	struct smb_chip *chip = priv;
+
+	return regmap_update_bits(chip->regmap, chip->base + CHARGING_ENABLE_CMD,
+				  CHARGING_ENABLE_CMD_BIT,
+				  inhibit ? 0 : CHARGING_ENABLE_CMD_BIT);
+}
+
 /* Current advertised by a Type-C source through Rp, 0 for default USB power */
 static unsigned int smb_typec_current_ua(struct smb_chip *chip)
 {
@@ -672,6 +681,7 @@ static const struct qcom_bms_charger_ops smb_charger_ops = {
 	.get_usb_type = smb_apsd_get_charger_type,
 	.get_health = smb_get_prop_health,
 	.set_usbin_suspend = smb_set_usbin_suspend,
+	.set_charge_inhibit = smb_set_charge_inhibit,
 	.set_authenticated = smb_set_authenticated,
 };
 

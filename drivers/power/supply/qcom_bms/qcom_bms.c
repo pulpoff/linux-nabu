@@ -143,6 +143,10 @@ struct qcom_bms_info {
 	struct device_node *tcpm_np;
 	bool pmic_usbin_suspended;
 
+	/* Userspace's charge_behaviour, and whether the PMIC charger has been told */
+	bool charge_inhibited;
+	bool pmic_inhibited;
+
 	/* Jiffies of the last tcpm online=1 report, used for the sticky window during direct charge */
 	unsigned long cc_online_last;
 
@@ -240,6 +244,12 @@ static int qcom_bms_psy_get_property(struct power_supply *psy,
 		return 0;
 	case POWER_SUPPLY_PROP_AUTHENTIC:
 		val->intval = info->authenticated;
+		mutex_unlock(&info->ops_lock);
+		return 0;
+	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
+		val->intval = info->charge_inhibited ?
+			      POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE :
+			      POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO;
 		mutex_unlock(&info->ops_lock);
 		return 0;
 	default:
@@ -371,6 +381,65 @@ static int qcom_bms_psy_get_property(struct power_supply *psy,
 	return ret;
 }
 
+/*
+ * charge_behaviour: the PMIC charger stops through its own command, with USBIN
+ * on, and the direct charger is kept off (qcom_bms_evaluate_direct_charge()).
+ * The PMIC charger's init allows charging again, so it is told once it has
+ * registered, too.
+ */
+static int qcom_bms_apply_inhibit(struct qcom_bms_info *info)
+{
+	struct qcom_bms_charger_ref pmic = {};
+	bool inhibit;
+	int ret = 0;
+
+	mutex_lock(&info->ops_lock);
+	inhibit = info->charge_inhibited;
+	if (inhibit == info->pmic_inhibited ||
+	    !qcom_bms_charger_acquire_locked(&info->pmic_chg, &pmic)) {
+		mutex_unlock(&info->ops_lock);
+		return 0;
+	}
+	mutex_unlock(&info->ops_lock);
+
+	if (pmic.ops->set_charge_inhibit)
+		ret = pmic.ops->set_charge_inhibit(pmic.priv, inhibit);
+	else
+		ret = -EOPNOTSUPP;
+	qcom_bms_charger_release(info, &pmic);
+
+	if (ret) {
+		dev_warn_ratelimited(info->dev, "failed to %s charging: %d\n",
+				     inhibit ? "stop" : "allow", ret);
+		return ret;
+	}
+	mutex_lock(&info->ops_lock);
+	info->pmic_inhibited = inhibit;
+	mutex_unlock(&info->ops_lock);
+
+	return 0;
+}
+
+static int qcom_bms_set_charge_behaviour(struct qcom_bms_info *info, int behaviour)
+{
+	int ret;
+
+	if (behaviour != POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO &&
+	    behaviour != POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE)
+		return -EINVAL;
+
+	mutex_lock(&info->ops_lock);
+	info->charge_inhibited =
+		behaviour == POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE;
+	mutex_unlock(&info->ops_lock);
+
+	ret = qcom_bms_apply_inhibit(info);
+	/* the direct charger follows there */
+	mod_delayed_work(system_freezable_wq, &info->status_work, 0);
+
+	return ret;
+}
+
 static int qcom_bms_psy_set_property(struct power_supply *psy,
 				     enum power_supply_property psp,
 				     const union power_supply_propval *val)
@@ -378,6 +447,9 @@ static int qcom_bms_psy_set_property(struct power_supply *psy,
 	struct qcom_bms_info *info = power_supply_get_drvdata(psy);
 	struct qcom_bms_fg_ref fg = {};
 	int ret;
+
+	if (psp == POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR)
+		return qcom_bms_set_charge_behaviour(info, val->intval);
 
 	mutex_lock(&info->ops_lock);
 	if (!qcom_bms_fg_acquire_locked(info, &fg)) {
@@ -406,6 +478,9 @@ static int qcom_bms_psy_property_is_writeable(struct power_supply *psy,
 	struct qcom_bms_info *info = power_supply_get_drvdata(psy);
 	int ret;
 
+	if (psp == POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR)
+		return 1;
+
 	mutex_lock(&info->ops_lock);
 	if (!info->fg.ops) {
 		mutex_unlock(&info->ops_lock);
@@ -420,6 +495,7 @@ static int qcom_bms_psy_property_is_writeable(struct power_supply *psy,
 }
 
 static const enum power_supply_property qcom_bms_psy_props[] = {
+	POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR,
 	POWER_SUPPLY_PROP_STATUS,
 	POWER_SUPPLY_PROP_AUTHENTIC,
 	POWER_SUPPLY_PROP_TECHNOLOGY,
@@ -453,6 +529,8 @@ static const struct power_supply_desc qcom_bms_psy_desc = {
 	.get_property = qcom_bms_psy_get_property,
 	.set_property = qcom_bms_psy_set_property,
 	.property_is_writeable = qcom_bms_psy_property_is_writeable,
+	.charge_behaviours = BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO) |
+			     BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE),
 	.no_thermal = true,
 };
 
@@ -650,6 +728,9 @@ static void qcom_bms_update_status(struct qcom_bms_info *info)
 		new_status = POWER_SUPPLY_STATUS_FULL;
 	} else if (!input_present) {
 		new_status = POWER_SUPPLY_STATUS_DISCHARGING;
+	} else if (READ_ONCE(info->charge_inhibited) && !direct_online) {
+		/* on USB, the battery at rest: its small currents mean nothing */
+		new_status = POWER_SUPPLY_STATUS_NOT_CHARGING;
 	} else if (direct_status == POWER_SUPPLY_STATUS_CHARGING ||
 		   pmic_status == POWER_SUPPLY_STATUS_CHARGING) {
 		new_status = POWER_SUPPLY_STATUS_CHARGING;
@@ -817,6 +898,7 @@ static void qcom_bms_evaluate_direct_charge(struct qcom_bms_info *info)
 	}
 
 	want_on = cc_online && READ_ONCE(info->authenticated) &&
+		  !READ_ONCE(info->charge_inhibited) &&
 		  health == POWER_SUPPLY_HEALTH_GOOD &&
 		  vbat_uv >= QCOM_BMS_DC_MIN_VBAT_UV;
 
@@ -953,6 +1035,7 @@ static void qcom_bms_status_work(struct work_struct *work)
 	struct qcom_bms_info *info =
 		container_of(dwork, struct qcom_bms_info, status_work);
 
+	qcom_bms_apply_inhibit(info);
 	qcom_bms_evaluate_direct_charge(info);
 	qcom_bms_update_status(info);
 }
@@ -1097,6 +1180,8 @@ int qcom_bms_register_charger(struct device *dev,
 	charger->dev = dev;
 	charger->ops = ops;
 	charger->priv = priv;
+	if (role == QCOM_BMS_CHARGER_PMIC)
+		info->pmic_inhibited = false;	/* its init has allowed charging */
 	authenticated = info->authenticated;
 	qcom_bms_charger_acquire_locked(charger, &ref);
 	mutex_unlock(&info->ops_lock);
