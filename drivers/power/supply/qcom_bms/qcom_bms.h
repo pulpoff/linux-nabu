@@ -56,6 +56,12 @@ struct qcom_bms_charger_ops {
 	 */
 	int (*set_usbin_suspend)(void *priv, bool suspend);
 
+	/*
+	 * Stop the battery from charging, or allow it again, with the input left
+	 * on: the system goes on running from USB.
+	 */
+	int (*set_charge_inhibit)(void *priv, bool inhibit);
+
 	/* Inform the charger whether all required batteries are authentic. */
 	int (*set_authenticated)(void *priv, bool authenticated);
 
