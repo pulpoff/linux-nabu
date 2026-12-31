@@ -150,6 +150,13 @@
 #define WDOG_TIMER_EN_ON_PLUGIN_BIT BIT(1)
 
 #define SNARL_BARK_BITE_WD_CFG 0x653
+#define BITE_WDOG_DISABLE_CHARGING_CFG_BIT BIT(7)
+#define SNARL_WDOG_TIMEOUT_8S (0x7 << 4)
+#define BARK_WDOG_TIMEOUT_128S (0x3 << 2)
+#define BITE_WDOG_TIMEOUT_8S 0x3
+
+#define BARK_BITE_WDOG_PET 0x643
+#define BARK_BITE_WDOG_PET_BIT BIT(0)
 
 #define TYPE_C_SNK_STATUS 0x506
 #define SNK_RP_1P5_BIT BIT(2)
@@ -702,6 +709,19 @@ static irqreturn_t smb_handle_batt_overvoltage(int irq, void *data)
 	return IRQ_HANDLED;
 }
 
+static irqreturn_t smb_handle_wdog_bark(int irq, void *data)
+{
+	struct smb_chip *chip = data;
+	int rc;
+
+	rc = regmap_write(chip->regmap, chip->base + BARK_BITE_WDOG_PET,
+			  BARK_BITE_WDOG_PET_BIT);
+	if (rc < 0)
+		dev_err(chip->dev, "Couldn't answer the watchdog: %d\n", rc);
+
+	return IRQ_HANDLED;
+}
+
 static irqreturn_t smb_handle_usb_plugin(int irq, void *data)
 {
 	struct smb_chip *chip = data;
@@ -796,12 +816,18 @@ static const struct smb_init_register smb5_init_seq[] = {
 	{ .addr = USBIN_ADAPTER_ALLOW_OVERRIDE,
 	  .mask = 0xff,
 	  .val = USBIN_ADAPTER_ALLOW_OVERRIDE_CONTINUOUS },
-	/* Disable watchdog */
-	{ .addr = SNARL_BARK_BITE_WD_CFG, .mask = 0xff, .val = 0 },
+	/*
+	 * With a cable in, the charger asks every 128 s whether the system still runs
+	 * (smb_handle_wdog_bark()), and stops charging when nobody answers for 8 s.
+	 */
+	{ .addr = SNARL_BARK_BITE_WD_CFG,
+	  .mask = 0xff,
+	  .val = BITE_WDOG_DISABLE_CHARGING_CFG_BIT | SNARL_WDOG_TIMEOUT_8S |
+		 BARK_WDOG_TIMEOUT_128S | BITE_WDOG_TIMEOUT_8S },
 	{ .addr = WD_CFG,
 	  .mask = WATCHDOG_TRIGGER_AFP_EN_BIT | WDOG_TIMER_EN_ON_PLUGIN_BIT |
 		  BARK_WDOG_INT_EN_BIT,
-	  .val = 0 },
+	  .val = WDOG_TIMER_EN_ON_PLUGIN_BIT | BARK_WDOG_INT_EN_BIT },
 	/*
 	 * Disable hardware AICL but keep SUSPEND_ON_COLLAPSE.
 	 *
@@ -876,7 +902,7 @@ static int smb_init_irq(struct smb_chip *chip, int *irq, const char *name,
 static int smb_probe(struct platform_device *pdev)
 {
 	struct smb_chip *chip;
-	int rc;
+	int rc, irq;
 
 	chip = devm_kzalloc(&pdev->dev, sizeof(*chip), GFP_KERNEL);
 	if (!chip)
@@ -945,6 +971,15 @@ static int smb_probe(struct platform_device *pdev)
 			  smb_handle_usb_icl_change);
 	if (rc < 0)
 		return rc;
+
+	rc = smb_init_irq(chip, &irq, "wdog-bark", smb_handle_wdog_bark);
+	if (rc < 0)
+		return rc;
+
+	/* On a cable a sleeping system has to wake for it, or charging stops */
+	rc = enable_irq_wake(irq);
+	if (rc < 0)
+		dev_warn(chip->dev, "watchdog can't wake the system: %d\n", rc);
 
 	devm_device_init_wakeup(chip->dev);
 
