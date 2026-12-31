@@ -45,6 +45,10 @@
 #define FAST_CHARGE_CURRENT_SETTING_MASK GENMASK(7, 0)
 
 #define FLOAT_VOLTAGE_CFG 0x70
+/* From 3.6 V in steps of 10 mV: the older SMB2's 3.4875 V and 7.5 mV don't apply */
+#define FLOAT_VOLTAGE_MIN_UV 3600000
+#define FLOAT_VOLTAGE_MAX_UV 4790000
+#define FLOAT_VOLTAGE_STEP_UV 10000
 #define FLOAT_VOLTAGE_SETTING_MASK GENMASK(7, 0)
 
 #define SMB5_CHARGE_RCHG_SOC_THRESHOLD_CFG_REG 0x7D
@@ -915,13 +919,10 @@ static int smb_probe(struct platform_device *pdev)
 	{
 		u32 vbat_max;
 
-		if (chip->voltage_max_design_uv > 3487500)
-			vbat_max = chip->voltage_max_design_uv - 3487500;
-		else
-			vbat_max = 0;
-		vbat_max = vbat_max / 7500 + 1;
-		if (vbat_max > FLOAT_VOLTAGE_SETTING_MASK)
-			vbat_max = FLOAT_VOLTAGE_SETTING_MASK;
+		/* rounded down: never above what was asked for */
+		vbat_max = clamp_t(u32, chip->voltage_max_design_uv,
+				   FLOAT_VOLTAGE_MIN_UV, FLOAT_VOLTAGE_MAX_UV);
+		vbat_max = (vbat_max - FLOAT_VOLTAGE_MIN_UV) / FLOAT_VOLTAGE_STEP_UV;
 
 		rc = regmap_update_bits(chip->regmap,
 					chip->base + FLOAT_VOLTAGE_CFG,
