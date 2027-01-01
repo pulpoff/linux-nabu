@@ -84,6 +84,17 @@
  */
 #define QCOM_BMS_DC_DISABLE_BELOW_UV 3200000
 
+/*
+ * And above this VBAT neither. The LN8000's own voltage loop is off in the
+ * device tree (lionsemi,vbat-reg-disable), so nothing but its overvoltage trip
+ * would end direct charge, and from a 9 V source a 2:1 pump drives the battery
+ * towards 4.5 V: the PMIC charger takes the rest, up to its float voltage
+ * (4.40 V). Allowed again once VBAT is back below the second value, or the
+ * cable has been out.
+ */
+#define QCOM_BMS_DC_MAX_VBAT_UV 4300000
+#define QCOM_BMS_DC_RESUME_VBAT_UV 4200000
+
 struct qcom_bms_fg {
 	struct device *dev;
 	struct device_link *link;
@@ -152,6 +163,9 @@ struct qcom_bms_info {
 
 	/* Whether the charger was present on the previous evaluate, to detect the "just plugged" edge */
 	bool cc_was_online;
+
+	/* VBAT reached QCOM_BMS_DC_MAX_VBAT_UV: no direct charge until it is below QCOM_BMS_DC_RESUME_VBAT_UV */
+	bool dc_vbat_high;
 
 	int status;
 	bool charge_done;
@@ -800,6 +814,7 @@ static void qcom_bms_evaluate_direct_charge(struct qcom_bms_info *info)
 	bool direct_online = false;
 	bool cc_online = false;
 	bool want_on;
+	bool vbat_known = false;
 	int health = POWER_SUPPLY_HEALTH_GOOD;
 	int vbat_uv = QCOM_BMS_DC_MIN_VBAT_UV;
 	int online;
@@ -839,7 +854,7 @@ static void qcom_bms_evaluate_direct_charge(struct qcom_bms_info *info)
 		direct_online = online;
 	direct.ops->get_health(direct.priv, &health);
 	if (have_fg && fg.ops->get_voltage)
-		fg.ops->get_voltage(fg.priv, &vbat_uv);
+		vbat_known = !fg.ops->get_voltage(fg.priv, &vbat_uv) && vbat_uv > 0;
 
 	ret = power_supply_get_property(info->tcpm_psy,
 					POWER_SUPPLY_PROP_ONLINE, &val);
@@ -902,6 +917,23 @@ static void qcom_bms_evaluate_direct_charge(struct qcom_bms_info *info)
 		  health == POWER_SUPPLY_HEALTH_GOOD &&
 		  vbat_uv >= QCOM_BMS_DC_MIN_VBAT_UV;
 
+	/* Near full the PMIC charger alone, at its float voltage; unknown VBAT: the same */
+	if (!cc_online || (vbat_known && vbat_uv < QCOM_BMS_DC_RESUME_VBAT_UV)) {
+		if (info->dc_vbat_high)
+			dev_info(info->dev, "VBAT %d uV: direct charge allowed again\n",
+				 vbat_uv);
+		info->dc_vbat_high = false;
+	}
+	if (cc_online && (!vbat_known || vbat_uv >= QCOM_BMS_DC_MAX_VBAT_UV) &&
+	    !info->dc_vbat_high) {
+		info->dc_vbat_high = true;
+		dev_info(info->dev,
+			 "VBAT %d uV%s: no direct charge above %d uV, the PMIC charger goes on\n",
+			 vbat_uv, vbat_known ? "" : " (unknown)", QCOM_BMS_DC_MAX_VBAT_UV);
+	}
+	if (info->dc_vbat_high)
+		want_on = false;
+
 	/*
 	 * At low VBAT keep direct charge out of the game: in that range it sits
 	 * half-dead holding SWITCHING while delivering nothing, dragging the whole
@@ -958,14 +990,16 @@ static void qcom_bms_evaluate_direct_charge(struct qcom_bms_info *info)
 		ret = direct.ops->set_charging_enabled(direct.priv, true);
 		if (!ret)
 			dev_info(info->dev,
-				 "charger connected, enabling direct charge\n");
+				 "charger connected, enabling direct charge (VBAT %d uV)\n",
+				 vbat_uv);
 		else if (ret != -EAGAIN)
 			dev_warn(info->dev,
 				 "failed to enable direct charge: %d\n", ret);
 	} else if (!want_on && direct_online) {
 		dev_info(
 			info->dev,
-			"charger disconnected or not ready, disabling direct charge\n");
+			"charger disconnected or not ready, disabling direct charge (VBAT %d uV)\n",
+			vbat_uv);
 		ret = direct.ops->set_charging_enabled(direct.priv, false);
 		if (ret)
 			dev_warn(info->dev,

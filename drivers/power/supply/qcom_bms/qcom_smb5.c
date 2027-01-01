@@ -224,7 +224,8 @@ struct smb_init_register {
  * @usb_in_v_chan:	USB_IN voltage measurement channel
  * @constant_charge_current_max_ua: maximum fast charge current from battery DT
  * @authenticated: all required battery authenticators have passed
- * @voltage_max_design_uv:	maximum battery voltage from battery DT
+ * @float_voltage_uv:	the float voltage: the battery node's constant-charge-voltage-max, else
+ *			its voltage-max-design
  */
 struct smb_chip {
 	struct device *dev;
@@ -238,7 +239,7 @@ struct smb_chip {
 
 	u32 constant_charge_current_max_ua;
 	bool authenticated;
-	u32 voltage_max_design_uv;
+	u32 float_voltage_uv;
 	unsigned int apsd_retries;
 };
 
@@ -252,7 +253,7 @@ static void smb_get_batt_info(struct smb_chip *chip)
 		dev_warn(chip->dev,
 			 "No monitored-battery, using default charge limits\n");
 		chip->constant_charge_current_max_ua = DCP_CURRENT_UA;
-		chip->voltage_max_design_uv = 4480000;
+		chip->float_voltage_uv = 4400000;
 		return;
 	}
 
@@ -261,9 +262,14 @@ static void smb_get_batt_info(struct smb_chip *chip)
 		val = DCP_CURRENT_UA;
 	chip->constant_charge_current_max_ua = val;
 
-	if (of_property_read_u32(batt_np, "voltage-max-design-microvolt", &val))
-		val = 4480000;
-	chip->voltage_max_design_uv = val;
+	/*
+	 * What the charger holds the battery at: the battery's constant-charge
+	 * voltage, below its design maximum, which the fuel gauge goes by
+	 */
+	if (of_property_read_u32(batt_np, "constant-charge-voltage-max-microvolt", &val) &&
+	    of_property_read_u32(batt_np, "voltage-max-design-microvolt", &val))
+		val = 4400000;
+	chip->float_voltage_uv = val;
 
 	of_node_put(batt_np);
 }
@@ -946,7 +952,7 @@ static int smb_probe(struct platform_device *pdev)
 		u32 vbat_max;
 
 		/* rounded down: never above what was asked for */
-		vbat_max = clamp_t(u32, chip->voltage_max_design_uv,
+		vbat_max = clamp_t(u32, chip->float_voltage_uv,
 				   FLOAT_VOLTAGE_MIN_UV, FLOAT_VOLTAGE_MAX_UV);
 		vbat_max = (vbat_max - FLOAT_VOLTAGE_MIN_UV) / FLOAT_VOLTAGE_STEP_UV;
 

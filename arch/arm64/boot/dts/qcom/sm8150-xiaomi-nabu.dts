@@ -129,7 +129,8 @@
 		voltage-min-design-microvolt = <3400000>;
 		voltage-max-design-microvolt = <4480000>;
 		constant-charge-current-max-microamp = <3000000>;
-		constant-charge-voltage-max-microvolt = <4480000>;
+		/* held below Xiaomi's 4.45-4.47 V without fast charge, not at the 4.48 V design maximum */
+		constant-charge-voltage-max-microvolt = <4400000>;
 	};
 
 	qcom_bms: battery-manager {
@@ -661,8 +662,12 @@
 		interrupt-parent = <&tlmm>;
 		interrupts = <55 IRQ_TYPE_LEVEL_LOW>;
 
-		/* Sunwoda 8720mAh battery profile */
-		lionsemi,bat-ovp-threshold-microvolt = <4560000>;
+		/*
+		 * Sunwoda 8720mAh battery profile. The overvoltage trip 2 % above the
+		 * 4.40 V float (it was 4.56 V), a backstop: qcom_bms ends direct
+		 * charge at 4.30 V and the voltage loop is off (below)
+		 */
+		lionsemi,bat-ovp-threshold-microvolt = <4488000>;
 		lionsemi,bus-ovp-threshold-microvolt = <13000000>;
 		lionsemi,bus-ocp-threshold-microamp = <3750000>;
 		lionsemi,ntc-alarm-cfg = <226>;
