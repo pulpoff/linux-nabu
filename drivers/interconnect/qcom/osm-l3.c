@@ -77,6 +77,15 @@ static const struct qcom_osm_l3_node * const osm_l3_nodes[] = {
 	[SLAVE_OSM_L3] = &osm_l3_slave,
 };
 
+/* SM8150 and SC8180X count their L3 bandwidth in 32 bytes a clock */
+DEFINE_QNODE(osm_l3_32_slave, 32);
+DEFINE_QNODE(osm_l3_32_master, 32);
+
+static const struct qcom_osm_l3_node * const osm_l3_32_nodes[] = {
+	[MASTER_OSM_L3_APPS] = &osm_l3_32_master,
+	[SLAVE_OSM_L3] = &osm_l3_32_slave,
+};
+
 DEFINE_QNODE(epss_l3_slave, 32);
 DEFINE_QNODE(epss_l3_master, 32);
 
@@ -88,6 +97,15 @@ static const struct qcom_osm_l3_node * const epss_l3_nodes[] = {
 static const struct qcom_osm_l3_desc osm_l3 = {
 	.nodes = osm_l3_nodes,
 	.num_nodes = ARRAY_SIZE(osm_l3_nodes),
+	.lut_row_size = OSM_LUT_ROW_SIZE,
+	.reg_freq_lut = OSM_REG_FREQ_LUT,
+	.reg_perf_state = OSM_REG_PERF_STATE,
+	.lut_max_entries = LUT_MAX_ENTRIES,
+};
+
+static const struct qcom_osm_l3_desc osm_l3_32 = {
+	.nodes = osm_l3_32_nodes,
+	.num_nodes = ARRAY_SIZE(osm_l3_32_nodes),
 	.lut_row_size = OSM_LUT_ROW_SIZE,
 	.reg_freq_lut = OSM_REG_FREQ_LUT,
 	.reg_perf_state = OSM_REG_PERF_STATE,
@@ -281,13 +299,15 @@ err:
 static const struct of_device_id osm_l3_of_match[] = {
 	{ .compatible = "qcom,epss-l3", .data = &epss_l3_l3_vote },
 	{ .compatible = "qcom,osm-l3", .data = &osm_l3 },
+	/* falls back to sm8150 but counts in 16 bytes a clock */
+	{ .compatible = "qcom,qcs615-osm-l3", .data = &osm_l3 },
 	{ .compatible = "qcom,sa8775p-epss-l3", .data = &epss_l3_perf_state },
 	{ .compatible = "qcom,sc7180-osm-l3", .data = &osm_l3 },
 	{ .compatible = "qcom,sc7280-epss-l3", .data = &epss_l3_perf_state },
 	{ .compatible = "qcom,sdm845-osm-l3", .data = &osm_l3 },
 	{ .compatible = "qcom,shikra-epss-l3", .data = &shikra_epss_l3_perf_state },
-	{ .compatible = "qcom,sm8150-osm-l3", .data = &osm_l3 },
-	{ .compatible = "qcom,sc8180x-osm-l3", .data = &osm_l3 },
+	{ .compatible = "qcom,sm8150-osm-l3", .data = &osm_l3_32 },
+	{ .compatible = "qcom,sc8180x-osm-l3", .data = &osm_l3_32 },
 	{ .compatible = "qcom,sm8250-epss-l3", .data = &epss_l3_perf_state },
 	{ }
 };
